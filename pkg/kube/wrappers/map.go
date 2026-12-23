@@ -11,6 +11,12 @@ func makeMap(value string) map[string]string {
 	propertyParams := strings.Split(value, ",")
 	for _, propertyParam := range propertyParams {
 		splitted := strings.SplitN(propertyParam, ":", 2)
+		if len(splitted) != 2 {
+			if propertyParam != "" {
+				logger.Warnf("Ignoring property %q: expected key:value", propertyParam)
+			}
+			continue
+		}
 		propertiesMap[splitted[0]] = splitted[1]
 	}
 

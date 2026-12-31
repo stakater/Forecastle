@@ -1,8 +1,8 @@
 name: AI Review
 
 on:
-  # TEMPORARY: pull_request, to test this branch before release. Back to pull_request_target before merge.
-  pull_request:
+  # Gives fork PRs access to the API key. Never check out or run PR code here.
+  pull_request_target:
     types: [labeled]
 
 permissions: {}
@@ -25,6 +25,6 @@ jobs:
         run: gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/ai-review"
 
       - name: Review PR
-        uses: stakater/actions/ai-review@58ba570a06806d745a1cb8992854987f03a4968d # main, unreleased
+        uses: stakater/actions/ai-review@1fbc057eb203531e16a08a12b7c287ca561cf7ad # v0.9.0
         with:
           api-key: ${{ secrets.OPENROUTER_API_KEY }}

@@ -3,14 +3,14 @@ name: AI Review
 on:
   # Gives fork PRs access to the API key. Never check out or run PR code here.
   pull_request_target:
-    types: [opened, reopened, ready_for_review]
+    types: [labeled]
 
 permissions: {}
 
 jobs:
   review:
     name: AI Review
-    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.type != 'Bot' }}
+    if: ${{ github.event.label.name == 'ai-review' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -18,6 +18,12 @@ jobs:
       issues: write
       pull-requests: write
     steps:
+      - name: Remove the label so it can be added again
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/ai-review"
+
       - name: Review PR
         uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # 0.51.0-github_action
         env:
@@ -26,6 +32,8 @@ jobs:
           config.model: "openrouter/z-ai/glm-5.3:free"
           config.fallback_models: '["openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter/google/gemma-4-31b-it:free"]'
           config.custom_model_max_tokens: "200000"
+          # PR-Agent ignores labeled events unless they are listed here.
+          github_action_config.pr_actions: '["labeled"]'
           github_action_config.auto_review: "true"
           github_action_config.auto_improve: "false"
           github_action_config.auto_describe: "false"

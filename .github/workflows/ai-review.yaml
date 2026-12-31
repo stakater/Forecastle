@@ -1,0 +1,44 @@
+name: AI Review
+
+on:
+  # Gives fork PRs access to the API key. Never check out or run PR code here.
+  pull_request_target:
+    types: [opened, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  review:
+    name: AI Review
+    if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.type != 'Bot' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    steps:
+      - name: Review PR
+        uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # 0.51.0-github_action
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          OPENROUTER__KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          config.model: "openrouter/z-ai/glm-5.3:free"
+          config.fallback_models: '["openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter/google/gemma-4-31b-it:free"]'
+          config.custom_model_max_tokens: "200000"
+          github_action_config.auto_review: "true"
+          github_action_config.auto_improve: "false"
+          github_action_config.auto_describe: "false"
+          pr_reviewer.enable_review_labels_effort: "false"
+          pr_reviewer.enable_review_labels_security: "false"
+          pr_reviewer.num_max_findings: "10"
+          pr_reviewer.extra_instructions: |-
+            Review every changed hunk. Report in this order of priority:
+            (1) bugs and incorrect behaviour, including invalid configuration or misuse of an API;
+            (2) unhandled edge cases, such as empty or missing values, error paths, concurrency, and unset or overridden settings;
+            (3) gaps between what the PR says it does and what the code does;
+            (4) missing tests for changed behaviour, naming the exact case to test;
+            (5) duplication, hacks or needless complexity visible in the diff, only when you can describe a clearly simpler alternative.
+            Start each issue with [Bug], [Edge case], [Gap], [Test] or [Quality].
+            If a finding depends on code outside the diff, say what needs checking.
+            Skip style nits. Report fewer issues rather than weak ones.

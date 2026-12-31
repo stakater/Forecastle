@@ -1,8 +1,8 @@
 name: AI Review
 
 on:
-  # Gives fork PRs access to the API key. Never check out or run PR code here.
-  pull_request_target:
+  # TEMPORARY: pull_request, to test this branch before release. Back to pull_request_target before merge.
+  pull_request:
     types: [labeled]
 
 permissions: {}
@@ -25,28 +25,6 @@ jobs:
         run: gh api -X DELETE "repos/${GITHUB_REPOSITORY}/issues/${PR_NUMBER}/labels/ai-review"
 
       - name: Review PR
-        uses: docker://pragent/pr-agent@sha256:94c7134dc1d6addde4e3d62738d6076996e3cf0ef561fc5e15eb72d46667e2dd # 0.51.0-github_action
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          OPENROUTER__KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          config.model: "openrouter/z-ai/glm-5.3:free"
-          config.fallback_models: '["openrouter/nvidia/nemotron-3-ultra-550b-a55b:free", "openrouter/google/gemma-4-31b-it:free"]'
-          config.custom_model_max_tokens: "200000"
-          # PR-Agent ignores labeled events unless they are listed here.
-          github_action_config.pr_actions: '["labeled"]'
-          github_action_config.auto_review: "true"
-          github_action_config.auto_improve: "false"
-          github_action_config.auto_describe: "false"
-          pr_reviewer.enable_review_labels_effort: "false"
-          pr_reviewer.enable_review_labels_security: "false"
-          pr_reviewer.num_max_findings: "10"
-          pr_reviewer.extra_instructions: |-
-            Review every changed hunk. Report in this order of priority:
-            (1) bugs and incorrect behaviour, including invalid configuration or misuse of an API;
-            (2) unhandled edge cases, such as empty or missing values, error paths, concurrency, and unset or overridden settings;
-            (3) gaps between what the PR says it does and what the code does;
-            (4) missing tests for changed behaviour, naming the exact case to test;
-            (5) duplication, hacks or needless complexity visible in the diff, only when you can describe a clearly simpler alternative.
-            Start each issue with [Bug], [Edge case], [Gap], [Test] or [Quality].
-            If a finding depends on code outside the diff, say what needs checking.
-            Skip style nits. Report fewer issues rather than weak ones.
+        uses: stakater/actions/ai-review@58ba570a06806d745a1cb8992854987f03a4968d # main, unreleased
+        with:
+          api-key: ${{ secrets.OPENROUTER_API_KEY }}

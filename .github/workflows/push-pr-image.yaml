@@ -1,75 +1,74 @@
 name: Push PR Image on Label
 
-# Use pull_request_target to run in base repo context (has secrets access)
-# This is safe because we only run after maintainer adds the label (implicit code review)
+# A maintainer adds the `build-push-image` label to get a SNAPSHOT image of a pull request.
+# Runs on `pull_request`, not `pull_request_target`: the PR's code never runs with this
+# repository's secrets or write token. A pull request from a fork gets a read-only token,
+# so its image cannot be pushed; push the branch to this repository to get one.
 on:
-  pull_request_target:
+  pull_request:
     branches:
       - master
-    types: [ labeled ]
+    types: [labeled]
 
-env:
-  REGISTRY: ghcr.io
-
-permissions:
-  contents: read
-  packages: write
+permissions: {}
 
 jobs:
   push-image:
     runs-on: ubuntu-latest
     name: Push PR Image
-    if: ${{ github.event.label.name == 'build-push-image' }}
+    if: ${{ github.event.label.name == 'build-push-image' && github.event.pull_request.head.repo.full_name == github.repository }}
+    permissions:
+      contents: read
+      packages: write
+      pull-requests: write
     steps:
       - name: Remove the build label
-        uses: actions-ecosystem/action-remove-labels@v1
-        with:
-          labels: build-push-image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+        run: |
+          set -euo pipefail
+          gh pr edit "$PR" --repo "$REPO" --remove-label build-push-image
 
       - name: Check out code
-        uses: actions/checkout@v6
+        uses: stakater/actions/checkout@023a0a9685caf1cb787dcc0bdfd90e430fcaf32b # v0.8.0
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
 
-      - name: Generate Tag
-        id: generate_tag
+      - name: Image name and tag
+        id: image
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          PR: ${{ github.event.pull_request.number }}
         run: |
-          sha=${{ github.event.pull_request.head.sha }}
-          tag="SNAPSHOT-PR-${{ github.event.pull_request.number }}-${sha:0:8}"
-          echo "GIT_TAG=${tag}" >> $GITHUB_OUTPUT
-
-      - name: Generate build metadata
-        id: meta
-        run: |
-          echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          {
+            echo "ref=ghcr.io/${REPO,,}:SNAPSHOT-PR-${PR}-${SHA:0:8}"
+            echo "created=$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          } >>"$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Generate image repository path
-        run: |
-          echo GHCR_IMAGE_REPOSITORY=${{ env.REGISTRY }}/$(echo ${{ github.repository }} | tr '[:upper:]' '[:lower:]') >> $GITHUB_ENV
+        uses: stakater/actions/setup-buildx@023a0a9685caf1cb787dcc0bdfd90e430fcaf32b # v0.8.0
 
       - name: Login to ghcr registry
-        uses: docker/login-action@v4
+        uses: stakater/actions/docker-login@023a0a9685caf1cb787dcc0bdfd90e430fcaf32b # v0.8.0
         with:
-          registry: ${{ env.REGISTRY }}
-          username: stakater-user
-          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
 
       - name: Build and Push image
-        uses: docker/build-push-action@v7
+        uses: stakater/actions/docker-build-push@023a0a9685caf1cb787dcc0bdfd90e430fcaf32b # v0.8.0
         with:
           context: .
           file: Dockerfile
           pull: true
           push: true
           platforms: linux/amd64
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
-          tags: |
-            ${{ env.GHCR_IMAGE_REPOSITORY }}:${{ steps.generate_tag.outputs.GIT_TAG }}
+          tags: ${{ steps.image.outputs.ref }}
           labels: |
             org.opencontainers.image.source=${{ github.event.repository.clone_url }}
-            org.opencontainers.image.created=${{ steps.meta.outputs.created }}
+            org.opencontainers.image.created=${{ steps.image.outputs.created }}
             org.opencontainers.image.revision=${{ github.event.pull_request.head.sha }}
